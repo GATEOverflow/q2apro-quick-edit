@@ -63,6 +63,61 @@ class q2apro_quickedit {
 		);
 	}
 
+	private function build_category_tag_indexes()
+	{
+		require_once QA_PLUGIN_DIR . 'q2a-tagging-tools/qa-tt-helper.php';
+		qa_tt_helper::ensure_hierarchy_table();
+
+		$categoryRows = qa_db_read_all_assoc(qa_db_query_sub(
+			'SELECT categoryid, tags FROM ^categories WHERE tags <> "" ORDER BY categoryid'
+		));
+		$categoryByTag = [];
+		foreach ($categoryRows as $category) {
+			$tag = strtolower(trim($category['tags']));
+			if ($tag !== '' && !isset($categoryByTag[$tag])) {
+				$categoryByTag[$tag] = (int)$category['categoryid'];
+			}
+		}
+
+		$relationRows = qa_db_read_all_assoc(qa_db_query_sub(
+			'SELECT parent.word AS parent_tag, child.word AS child_tag '
+			. 'FROM ^tag_hierarchy h '
+			. 'JOIN ^words parent ON parent.wordid = h.parent_wordid '
+			. 'JOIN ^words child ON child.wordid = h.child_wordid'
+		));
+		$parentsByChild = [];
+		foreach ($relationRows as $relation) {
+			$parentsByChild[strtolower($relation['child_tag'])][] = strtolower($relation['parent_tag']);
+		}
+
+		return ['category_by_tag' => $categoryByTag, 'parents_by_child' => $parentsByChild];
+	}
+
+	private function find_category_for_tag($tag, array $indexes)
+	{
+		$frontier = [strtolower(trim($tag))];
+		$visited = [];
+		while ($frontier) {
+			$next = [];
+			foreach ($frontier as $candidate) {
+				if (isset($visited[$candidate])) {
+					continue;
+				}
+				$visited[$candidate] = true;
+				if (isset($indexes['category_by_tag'][$candidate])) {
+					return $indexes['category_by_tag'][$candidate];
+				}
+				foreach ($indexes['parents_by_child'][$candidate] ?? [] as $parentTag) {
+					if (!isset($visited[$parentTag])) {
+						$next[] = $parentTag;
+					}
+				}
+			}
+			$frontier = array_values(array_unique($next));
+		}
+		return null;
+	}
+
 	function tagform()
 	{
 		require_once QA_INCLUDE_DIR.'db/selects.php';
@@ -114,10 +169,18 @@ class q2apro_quickedit {
 			'value' => "",
 		);
 		$fields[] = array(
-			'label' => 'Minimum number of tags to exclude questions',
+			'label' => 'Allow new tags from openai',
+			'note' => 'If checked may add new tags to the site',
+			'type'=>'checkbox',
+			'tags' => "id='openai_addnewtags' name='openai_addnewtags' class='col'",
+			'value' => "",
+		);
+		$fields[] = array(
+			'label' => 'OpenAI mode: exclude questions with this many tags or more',
 			'type'=>'number',
 			'tags' => "id='min_tags' name='min_tags'",
 			'value' => '3',
+			'note' => 'Applies only when "Update tags using OpenAI" is checked. Does not affect normal category filtering.',
 		);
 
 
@@ -142,13 +205,13 @@ class q2apro_quickedit {
 
 	}
 
-	function openai_process_post($postid, $content, $title, $tags) {
+	function openai_process_post($postid, $content, $title, $tags, $allow_new_tags=False) {
 
 		$message = array();
 		$message['title'] = $title;
 		$message['tags'] = $tags;
 		$message['content'] = $content;
-		$newtags = qa_tag_review_call_openai($message);
+		$newtags = qa_tag_review_call_openai($message, False, $allow_new_tags);
 		if($newtags && ($newtags !== $tags) && ($newtags != '')) {
 			$newtags = preg_replace('/^.*?:/', '', $newtags);
 			if($tags) {
@@ -161,9 +224,10 @@ class q2apro_quickedit {
 			//file_put_contents("/tmp/openaiout.txt", "quickedit ".$title."..".$newtags, FILE_APPEND | LOCK_EX);
 			qa_post_set_content($postid, null, null, null, $newtags, null,null, qa_get_logged_in_userid(), null, null);
 
-			$query=" select postid from ^posts where postid in (select postid from ^posts where categoryid is null or categoryid in(select categoryid from ^categories where title like 'Others' or title like 'Unknown Category' or title like 'new' )) and postid = #";// and categoryid =6";
+/*			$query=" select postid from ^posts where postid in (select postid from ^posts where categoryid is null or categoryid in(select categoryid from ^categories where title like 'Others' or title like 'Unknown Category' or title like 'new' or title like 'Yet to be categorized' )) and postid = #";// and categoryid =6";
 			$result = qa_db_read_one_value(qa_db_query_sub($query, $postid), true);
-			if($result) {
+			if($result) */
+			{
 				//echo $result;
 				$newtag = qa_tag_review_call_openai($message, true);//update category
 				if($newtag) {
@@ -254,54 +318,72 @@ class q2apro_quickedit {
 		$qa_content=qa_content_prepare();
 		if (qa_clicked('changesubmit'))
 		{
+			$categoryIndexes = $this->build_category_tag_indexes();
 			$tags = qa_post_array('tagstring');
+			$openai_addnewtags=(bool)qa_post_text('openai_addnewtags') ;
+			$min_tags = qa_post_text('min_tags');
+			$num_commas = $min_tags - 1;
+			if($openai_tagging) {
+				$filter0 = " LENGTH(b.tags) - LENGTH(REPLACE(b.tags, ',', '')) < $num_commas  ";
+			}
+			else{
+				$filter0 = '  true ';
+			}
 			foreach($tags as $tag) {
 				//			echo "tag = ".$tag;
-				$filter = ' true ';
 				if(!$force)
 				{
-					$filter=" postid in (select postid from ^posts where categoryid is null or categoryid in(select categoryid from ^categories where title like 'Others' or title like 'Unknown Category' or title like 'new' ))";// and categoryid =6";
+					$filter=" a.postid in (select postid from ^posts where categoryid is null or categoryid in(select categoryid from ^categories where title like 'Others' or title like 'Unknown Category' or title like 'new' or title like 'Yet to be categorized'))";// and categoryid =6";
 				}
-				$query = "select postid from ^posttags where wordid = (select wordid from ^words WHERE word = '".qa_strtolower($tag)."') and $filter";
+				else{
+					$filter = true;
+				}
+				$query = "select a.postid,b.content,b.title,b.tags from ^posttags a, ^posts b where a.postid=b.postid and a.wordid = (select wordid from ^words WHERE word = '".qa_strtolower($tag)."') and $filter and $filter0";
+				//echo $query;
 				$result = qa_db_query_sub($query);
-				$postids = qa_db_read_all_values($result, true);
+				$posts = qa_db_read_all_assoc($result);
 				$count = 0;
-				foreach ($postids as $postid)
+				foreach ($posts as $post)
 				{
 
 					$updated = false;
-					$query="select tags from ^posts where postid = #";
-					$result = qa_db_query_sub($query, $postid);
-					$fulltags = qa_db_read_one_value($result, true);
-					$fulltagsarray = qa_tagstring_to_tags($fulltags);
-					$userid = qa_get_logged_in_userid();
-					foreach ($fulltagsarray as $tagvalue)
-					{
-						if($tagvalue === $tag) continue;//skip the selection one. 
-
-						$query = "select categoryid from ^categories where tags like $";
-						$result = qa_db_query_sub($query, $tagvalue);
-						$category = qa_db_read_one_value($result, true);
-						if(!$category) continue;
-						$updated = true;
-						//echo "($postid, $category, $tagvalue, $userid)";
-						//qa_post_set_category($postid, $category);
-						qa_post_set_category($postid, $category, $userid);
-						break;
+					$tags = $post['tags'];
+					$postid = $post['postid'];
+					if($openai_tagging) {
+						$content = $post['content'];
+						$title = $post['title'];
+						$count += $this-> openai_process_post($postid, $content, $title, $tags, $openai_addnewtags);
+						sleep(1);
 					}
-					if($updated) $count++;
-					//	break;
+					else{
 
+						$fulltagsarray = qa_tagstring_to_tags($tags);
+						$userid = qa_get_logged_in_userid();
+						foreach ($fulltagsarray as $tagvalue)
+						{
+							if($tagvalue === $tag) continue;//skip the selection one.
+							$category = $this->find_category_for_tag($tagvalue, $categoryIndexes);
+							if(!$category) continue;
+							$updated = true;
+							//echo "($postid, $category, $tagvalue, $userid)";
+							//qa_post_set_category($postid, $category);
+							qa_post_set_category($postid, $category, $userid);
+							break;
+						}
+						if($updated) $count++;
+						//	break;
+					}
 				}
 				if($ocr) {
 					$this -> process_submit_ocr($tag);
 				}
+				/*
 				if($openai_tagging) {
 					//$tag = qa_post_text('tagstring');
 					$min_tags = qa_post_text('min_tags');
 					if($tag)
 						$count += $this -> openai_process_tags($tag, $min_tags);
-				}
+				}*/
 				$qa_content['custom'.++$c] = "<p>$count posts have been categorized successfully</p>";
 			}
 		}
@@ -317,11 +399,17 @@ class q2apro_quickedit {
 				if (localStorage.getItem("tag_selector")) {
 					$("#tag_selector option").eq(localStorage.getItem("tag_selector")).prop("selected", true);
 	}
+				$("#force, #ocr, #openai_tagging, #openai_addnewtags, #min_tags").on("change", function() {
+					if (window.quickEditRefreshResults) window.quickEditRefreshResults();
+				});
+				if ($("#tag_selector option:selected").length && window.quickEditRefreshResults) {
+					window.quickEditRefreshResults();
+				}
 	});
 
 	function dosubmit(e){ 
 		localStorage.setItem("tag_selector", $("option:selected", e).index());
-		e.form.submit();}</script>';
+		if (window.quickEditRefreshResults) window.quickEditRefreshResults();}</script>';
 
 
 		// do pagination
@@ -417,7 +505,8 @@ $tagtable .= "</table>";
 //$qa_content['custom'.++$c]='<p style="font-size:14px;">Click on the post tags to edit them!</p>';
 $qa_content['custom'.++$c]='<p>'.qa_lang_html('q2apro_quickedit_lang/edit_hint').'</p>';
 $qa_content['custom'.++$c]='<p>'.qa_lang_html('q2apro_quickedit_lang/edit_hint_q').'</p>';
-$qa_content['custom'.++$c]= $tagtable;
+$qa_content['custom'.++$c]= '<div id="quickedit-results-status" role="status" aria-live="polite">' . (int)$count . ' questions</div>'
+	. '<div id="quickedit-results">' . $tagtable . '</div>';
 
 
 return $qa_content;

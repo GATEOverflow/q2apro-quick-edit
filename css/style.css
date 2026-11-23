@@ -22,6 +22,10 @@
 	border:1px solid #CCC;
 	text-align:center;
 	}
+	table.tagtable th:nth-child(6), table.tagtable td:nth-child(6) {
+	width:45vw;
+	min-width:45vw;
+	}
 	table.tagtable tr:nth-child(even){
 	background:#EEF;
 	}

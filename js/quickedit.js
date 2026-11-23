@@ -1,6 +1,41 @@
 $(document).ready(function(){
 	var recentTR, doingPost = false, last;
-	$(".post_tags").click( function(e) {
+	function quickEditRefreshResults() {
+		var selectedTags = $("#tag_selector").val() || [];
+		var filterData = {
+			tags: selectedTags,
+			force: $("#force").is(":checked"),
+			ocr: $("#ocr").is(":checked"),
+			openai_tagging: $("#openai_tagging").is(":checked"),
+			openai_addnewtags: $("#openai_addnewtags").is(":checked"),
+			min_tags: $("#min_tags").val() || 3
+		};
+		var status = $("#quickedit-results-status");
+		status.text("Updating questions...");
+		$.ajax({
+			type: "POST",
+			url: qa_root + "/quickeditajax",
+			data: { filterdata: JSON.stringify(filterData) },
+			dataType: "json",
+			cache: false,
+			success: function(response) {
+				if (response.error) {
+					status.text(response.error);
+					return;
+				}
+				$("#quickedit-results").html(response.html || "");
+				status.text(response.count + " questions");
+				$("[data-toggle='tooltip']").tooltip(popOverSettings);
+			},
+			error: function() {
+				status.text("Could not refresh the question list.");
+			}
+		});
+	}
+	window.quickEditRefreshResults = quickEditRefreshResults;
+	if ($("#tag_selector option:selected").length) quickEditRefreshResults();
+
+	$(document).on("click", ".post_tags", function(e) {
 		if(doingPost){
 			var recent = e.target.id;
 			if(recent !== last)
@@ -25,15 +60,15 @@ $(document).ready(function(){
 		recentTR.find(".post_tags_td").append("<a class='sendr' data-id='2'>Update</a>");
 	}
 	});
-	$("input.post_title").focusout(function () {
+	$(document).on("focusout", "input.post_title", function () {
 
 		doAjaxPost(1);
 	});
-	$("input.post_answer").focusout(function () {
+	$(document).on("focusout", "input.post_answer", function () {
 
 		doAjaxPost(3);
 	});
-	$(".post_title").click( function() {
+	$(document).on("click", ".post_title", function() {
 		if(doingPost){
 			alert("Please Wait until update is over");
 			return;
@@ -53,7 +88,7 @@ $(document).ready(function(){
 		recentTR.find(".post_title_td").append("<a class='sendr' data-id='1'>Update</a>");
 	}
 	});
-	$(".post_answer").click( function() {
+	$(document).on("click", ".post_answer", function() {
 		if(doingPost){
 			alert("Please Wait until update is over");
 			return;
@@ -99,7 +134,7 @@ else if(e.which == 27) {
 	}
 	});
 	$(document).on("click", ".sendr", function() {
-		id = $(this).attr('data-id');
+		var id = $(this).attr('data-id');
 		//console.log("id = "+ id);
 		doAjaxPost(id);
 	});

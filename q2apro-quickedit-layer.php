@@ -6,7 +6,7 @@ class qa_html_theme_layer extends qa_html_theme_base
 	function head_css()//add custom css
 	{
 		qa_html_theme_base::head_css();
-		$version=0.0071;
+		$version=0.0073;
 		$url=qa_request();
 		$url_parts=explode('/',$url);
 		if(sizeof($url_parts) > 0 && (strpos($url_parts[0], "quickedit") !== false))
@@ -19,7 +19,7 @@ class qa_html_theme_layer extends qa_html_theme_base
 	function body_suffix()//add custom js
 	{
 		qa_html_theme_base::body_suffix();
-		$version=0.0071;
+		$version=0.0073;
 		$url=qa_request();
 		$url_parts=explode('/',$url);
 		if(sizeof($url_parts) > 0 && (strpos($url_parts[0], "quickedit") !== false))
