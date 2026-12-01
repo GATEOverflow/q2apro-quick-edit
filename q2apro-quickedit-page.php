@@ -217,8 +217,10 @@ class q2apro_quickedit {
 			if($tags) {
 				$newtags = $tags.','.$newtags;
 			}
+			$newtags = implode(',', array_unique(array_filter(array_map('trim', explode(',', $newtags)), 'strlen')));
+			// applied directly below, so log it as already approved rather than pending review
 			qa_db_query_sub(
-				'INSERT INTO ^tag_suggestions (postid, suggested_tags, created) VALUES (#, $, NOW())',
+				'INSERT INTO ^tag_suggestions (postid, suggested_tags, status, created) VALUES (#, $, \'approved\', NOW())',
 					$postid, $newtags
 			);
 			//file_put_contents("/tmp/openaiout.txt", "quickedit ".$title."..".$newtags, FILE_APPEND | LOCK_EX);
