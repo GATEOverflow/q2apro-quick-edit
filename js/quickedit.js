@@ -25,7 +25,6 @@ $(document).ready(function(){
 				}
 				$("#quickedit-results").html(response.html || "");
 				status.text(response.count + " questions");
-				$("[data-toggle='tooltip']").tooltip(popOverSettings);
 			},
 			error: function() {
 				status.text("Could not refresh the question list.");
@@ -205,20 +204,6 @@ else if(e.which == 27) {
 	}
 	});
 
-	var popOverSettings= {
-	placement: 'bottom',
-	}
-	$(document).ready(function(){
-		$('[data-toggle="tooltip"]').tooltip(popOverSettings);
-		$('[data-toggle="tooltip"]').on('shown.bs.tooltip',function (){
-			MathJax.Hub.Queue(["Typeset", MathJax.Hub]);
-	});
-
-
-
-
-
-	});
 
 function qa_tag_edit_hints(postid)
 {

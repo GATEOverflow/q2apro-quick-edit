@@ -85,4 +85,31 @@
 	display: block;
 	width: fit-content;
 	}
+	[data-theme="dark"] table.tagtable, [data-theme="dark"] table.tagtable tr:nth-child(odd) {
+	background:#292b2f;
+	color:#dcddde;
+	}
+	[data-theme="dark"] table.tagtable tr:nth-child(even) {
+	background:#2f3136;
+	}
+	[data-theme="dark"] table.tagtable tr:hover {
+	background:#3a3d42;
+	}
+	[data-theme="dark"] table.tagtable th {
+	background:#36393f;
+	color:#fff;
+	}
+	[data-theme="dark"] table.tagtable th, [data-theme="dark"] .tagtable td {
+	border-color:#50545a;
+	}
+	[data-theme="dark"] table.tagtable td a {
+	color:#609be9;
+	}
+	[data-theme="dark"] input.post_title, [data-theme="dark"] input.post_tags, [data-theme="dark"] input.post_answer {
+	color:#dcddde;
+	}
+	[data-theme="dark"] input.post_title:focus, [data-theme="dark"] input.post_tags:focus, [data-theme="dark"] input.post_answer:focus, [data-theme="dark"] .inputactive {
+	background:#25272a !important;
+	box-shadow:0 0 2px #609be9;
+	}
 

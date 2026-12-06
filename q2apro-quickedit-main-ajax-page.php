@@ -150,7 +150,7 @@ class q2apro_quickedit_main_ajax {
 			return;
 		}
 
-		$force = !empty($filters['force']) && qa_get_logged_in_level() >= QA_USER_LEVEL_SUPER;
+		$force = !empty($filters['force']) && qa_get_logged_in_level() >= QA_USER_LEVEL_EDITOR;
 		$useOpenAiFilter = !empty($filters['openai_tagging']);
 		$minimumTags = max(1, min(20, (int)($filters['min_tags'] ?? 3)));
 		$sql = 'SELECT DISTINCT p.postid,p.tags,p.title,p.content,p.format,c.title AS category,a.answer_str AS answer '

@@ -145,7 +145,7 @@ class q2apro_quickedit {
 			'options' => $tags,
 );*/
 		$userlevel = qa_get_logged_in_level();
-		if($userlevel >= QA_USER_LEVEL_SUPER) {
+		if($userlevel >= QA_USER_LEVEL_EDITOR) {
 			$fields[] = array(
 				'label' => 'Change already updated category to new one as per tag',
 				'note' => 'If unchecked change is limited to uncategorized and in categories: Others, Unknown Category and new',
@@ -316,7 +316,7 @@ class q2apro_quickedit {
 		$c = 2;
 		$ocr=(bool)qa_post_text('ocr') ;
 		$openai_tagging=(bool)qa_post_text('openai_tagging') ;
-		$force=(bool)qa_post_text('force') && $userlevel >= QA_USER_LEVEL_SUPER ;
+		$force=(bool)qa_post_text('force') && $userlevel >= QA_USER_LEVEL_EDITOR ;
 		$qa_content=qa_content_prepare();
 		if (qa_clicked('changesubmit'))
 		{
